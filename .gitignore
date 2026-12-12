@@ -1,0 +1,17 @@
+node_modules/
+.env
+.env.local
+client/dist/
+dist/
+*.log
+*.tmp
+*.bak
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+.antigravity/
+.cursor/
+.agent/
+*.pdf
+server/data/db.json
