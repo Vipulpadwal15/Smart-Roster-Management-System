@@ -1,5 +1,8 @@
 # Smart Roster Management System
 
+**Live Application:** https://smart-roster-management-r0et.onrender.com  
+*Note: Hosted on Render's free tier — if the server has spun down from inactivity, the initial load may take 30–60 seconds.*
+
 > **Automated monthly workforce scheduling, real-time constraint validation, and 1-click backup resolution for D2C customer experience & operations teams.**
 
 [![Node.js](https://img.shields.io/badge/Node.js-ESM-339933?style=flat-square&logo=node.js&logoColor=white)](https://nodejs.org/)
