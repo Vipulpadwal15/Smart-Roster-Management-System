@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "install:all": "npm install --no-audit --no-fund --silent && npm --prefix server install --no-audit --no-fund --silent && npm --prefix client install --no-audit --no-fund --silent",
+    "install:all": "npm install --include=dev --no-audit --no-fund --silent && npm --prefix server install --no-audit --no-fund --silent && npm --prefix client install --include=dev --no-audit --no-fund --silent",
     "dev": "concurrently -n API,WEB -c cyan,magenta \"npm --prefix server run dev\" \"npm --prefix client run dev\"",
     "build": "npm --prefix client run build",
     "start": "node server/index.js",

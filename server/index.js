@@ -16,6 +16,10 @@ app.use(express.json({ limit: '2mb' }));
 // Ensure seed data exists on boot
 readDb();
 
+app.get('/api/health', (req, res) => {
+  res.json({ ok: true });
+});
+
 app.use('/api', apiRouter);
 
 const clientDist = path.join(__dirname, '..', 'client', 'dist');
@@ -29,6 +33,6 @@ if (fs.existsSync(clientDist)) {
   });
 }
 
-app.listen(PORT, () => {
-  console.log(`Smart Roster API running on http://localhost:${PORT}`);
+app.listen(PORT, '0.0.0.0', () => {
+  console.log(`Smart Roster API running on http://0.0.0.0:${PORT}`);
 });

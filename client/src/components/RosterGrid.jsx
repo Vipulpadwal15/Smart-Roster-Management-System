@@ -1,51 +1,23 @@
 import React, { useMemo, useState } from 'react';
-import {
-  Building2,
-  Layers,
-  Briefcase,
-  Cpu,
-  User,
-  Search,
-  X,
-} from 'lucide-react';
+import { ChevronDown, ChevronRight, Search, X } from 'lucide-react';
 
 const STATUS_META = {
-  WORKING: {
-    short: 'W',
-    label: 'Working',
-    cls: 'bg-[#F1F6F3] text-[#2D6A4F]',
-  },
-  WEEKLY_OFF: {
-    short: 'OFF',
-    label: 'Weekly Off',
-    cls: 'bg-[#EFECE6] text-[#716D65]',
-  },
-  PUBLIC_HOLIDAY: {
-    short: 'HOL',
-    label: 'Holiday',
-    cls: 'bg-[#EBF3FA] text-[#2B5B84]',
-  },
-  PLANNED_LEAVE: {
-    short: 'L',
-    label: 'Planned Leave',
-    cls: 'bg-[#FDECEC] text-[#B42318] border border-[#F5C2C0]',
-  },
-  COMP_OFF: {
-    short: 'CO',
-    label: 'Comp-Off',
-    cls: 'bg-[#FEF6E4] text-[#9A5B13]',
-  },
+  WORKING: { short: 'W', label: 'Working', cls: 'bg-[#EFF6F1] text-[#3A6B52]' },
+  WEEKLY_OFF: { short: 'OFF', label: 'Weekly Off', cls: 'bg-[#F1EFEA] text-[#848078]' },
+  PUBLIC_HOLIDAY: { short: 'HOL', label: 'Holiday', cls: 'bg-[#EAF2FA] text-[#2B5B84]' },
+  PLANNED_LEAVE: { short: 'L', label: 'Planned Leave', cls: 'bg-[#FCEAEA] text-[#B42318] font-semibold' },
+  COMP_OFF: { short: 'CO', label: 'Comp-Off', cls: 'bg-[#FEF5DF] text-[#9A5B13]' },
   BACKUP_COVER: {
     short: 'BKP',
     label: 'Backup Cover',
-    cls: 'bg-[#E8F5F3] text-[#0F5C54] border-l-2 border-[#0F5C54]',
+    cls: 'bg-[#E4F4F1] text-[#0F5C54] border-b-2 border-[#0F5C54]',
   },
 };
 
-const RULE_BADGE = {
-  '365_DAYS': { label: '365 Days', cls: 'bg-[#FDF2EF] text-[#C84B31] border border-[#F5D0C7]' },
-  DAILY_EXCEPT_HOLIDAYS: { label: 'Excl. Holidays', cls: 'bg-[#EBF3FA] text-[#2B5B84] border border-[#D2E3F3]' },
-  NO_SUNDAYS_AND_HOLIDAYS: { label: 'Sun + Hol Off', cls: 'bg-[#EFECE6] text-[#6B6860] border border-[#E6E2D8]' },
+const RULE_LABEL = {
+  '365_DAYS': { label: '365 Days', cls: 'text-[#C84B31] bg-[#FDF2EF]' },
+  DAILY_EXCEPT_HOLIDAYS: { label: 'Excl. Holidays', cls: 'text-[#2B5B84] bg-[#EAF2FA]' },
+  NO_SUNDAYS_AND_HOLIDAYS: { label: 'Sun + Hol Off', cls: 'text-[#6B6860] bg-[#F1EFEA]' },
 };
 
 const AVATAR_TONES = [
@@ -88,14 +60,32 @@ function getDaysList(yearMonth) {
   });
 }
 
-export default function RosterGrid({ yearMonth, state, roster, onPatchCell }) {
-  const [viewMode, setViewMode] = useState('company');
-  const [search, setSearch] = useState('');
-  const [selectedPodId, setSelectedPodId] = useState(state.pods[0]?.id || 'pod-1');
+function getTodayISO() {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
+    now.getDate()
+  ).padStart(2, '0')}`;
+}
+
+export default function RosterGrid({
+  yearMonth,
+  viewMode,
+  selectedPodId,
+  onSelectPod,
+  search,
+  state,
+  roster,
+  onPatchCell,
+}) {
   const [selectedEmpId, setSelectedEmpId] = useState(state.employees[0]?.id || 'emp-1');
+  const [empSearch, setEmpSearch] = useState('');
+  const [collapsedPods, setCollapsedPods] = useState({});
+  const [hoveredCol, setHoveredCol] = useState(null);
+  const [hoveredRow, setHoveredRow] = useState(null);
   const [editModal, setEditModal] = useState(null);
 
   const days = useMemo(() => getDaysList(yearMonth), [yearMonth]);
+  const todayISO = useMemo(() => getTodayISO(), []);
   const holidayMap = useMemo(
     () => new Map((state.publicHolidays || []).map((h) => [h.date, h.name])),
     [state.publicHolidays]
@@ -150,34 +140,55 @@ export default function RosterGrid({ yearMonth, state, roster, onPatchCell }) {
     setEditModal(null);
   };
 
-  const renderEmployeeTable = (employeesToRender) => (
-    <div className="overflow-x-auto scrollbar-thin">
-      <table className="min-w-full text-xs border-collapse">
+  const togglePodCollapse = (podId) => {
+    setCollapsedPods((prev) => ({ ...prev, [podId]: !prev[podId] }));
+  };
+
+  const renderTimelineTable = (employeesToRender) => (
+    <div
+      className="overflow-x-auto scrollbar-thin"
+      onMouseLeave={() => {
+        setHoveredCol(null);
+        setHoveredRow(null);
+      }}
+    >
+      <table className="min-w-full border-collapse">
         <thead>
-          <tr className="bg-[#FAF9F6] border-b border-[#E6E2D8]">
-            <th className="sticky left-0 z-20 bg-[#FAF9F6] text-left px-4 py-2.5 font-semibold text-[#6B6860] min-w-[230px] border-r border-[#E6E2D8]">
-              Associate / Assigned Brands
+          <tr className="bg-[#FAF9F6] border-b border-[#E6E3DA]">
+            <th className="sticky left-0 z-20 bg-[#FAF9F6] text-left px-3.5 py-2 text-[11px] font-semibold uppercase tracking-[0.04em] text-[#848078] min-w-[220px] border-r border-[#E6E3DA]">
+              Associate
             </th>
             {days.map((d) => {
               const hol = holidayMap.get(d.dateISO);
               const isSun = d.dow === 0;
+              const isToday = d.dateISO === todayISO;
+              const isColHovered = hoveredCol === d.dateISO;
               return (
                 <th
                   key={d.dateISO}
                   title={hol ? `${d.dateISO} • ${hol}` : d.dateISO}
-                  className={`px-1 py-2 text-center min-w-[40px] border-r border-[#F0EDE5] relative ${
-                    hol
-                      ? 'bg-[#EDF4FA]/80 text-[#2B5B84]'
+                  className={`w-[34px] min-w-[34px] py-1.5 text-center border-r border-[#ECEAE3] transition-colors ${
+                    isToday ? 'border-l-2 border-l-[#C84B31]/60' : ''
+                  } ${
+                    isColHovered
+                      ? 'bg-[#EFECE4]'
+                      : hol
+                      ? 'bg-[#EAF2FA]/70'
                       : isSun
-                      ? 'bg-[#F4F2EC]/85 text-[#6B6860]'
-                      : 'text-[#6B6860]'
+                      ? 'sunday-hatch'
+                      : ''
                   }`}
                 >
-                  {hol && (
-                    <span className="block w-1.5 h-1.5 rounded-full bg-[#2B5B84] mx-auto mb-0.5" />
-                  )}
-                  <div className="font-mono-num text-[11px] font-semibold leading-none">{d.day}</div>
-                  <div className="text-[10px] font-normal text-[#9A968C] mt-0.5">{d.dayName}</div>
+                  <div
+                    className={`font-mono-num text-[11px] font-medium leading-tight inline-block px-1 rounded ${
+                      isToday ? 'bg-[#161615] text-white' : hol ? 'text-[#2B5B84]' : 'text-[#141413]'
+                    }`}
+                  >
+                    {d.day}
+                  </div>
+                  <div className="text-[10px] font-normal text-[#9A968C] leading-tight mt-0.5">
+                    {d.dayName[0]}
+                  </div>
                 </th>
               );
             })}
@@ -187,26 +198,31 @@ export default function RosterGrid({ yearMonth, state, roster, onPatchCell }) {
           {employeesToRender.map((emp) => {
             const asgs = empAssignmentsMap.get(emp.id) || [];
             const brandLabels = asgs.map((a) => brandMap.get(a.brandId)?.name || a.brandId).join(', ');
+            const isRowHovered = hoveredRow === emp.id;
             return (
-              <tr key={emp.id} className="border-b border-[#F0EDE5] hover:bg-[#FAF9F6]/70 transition-colors">
-                <td className="sticky left-0 z-10 bg-white px-4 py-2 border-r border-[#E6E2D8]">
+              <tr key={emp.id} className={isRowHovered ? 'bg-[#FAF9F5]' : 'bg-white'}>
+                <td
+                  className={`sticky left-0 z-10 px-3.5 py-1 border-r border-b border-[#ECEAE3] transition-colors ${
+                    isRowHovered ? 'bg-[#FAF9F5]' : 'bg-white'
+                  }`}
+                >
                   <div className="flex items-center gap-2.5">
                     <div
-                      className={`w-7 h-7 rounded-full flex items-center justify-center text-[10px] font-bold shrink-0 ${getAvatarTone(
+                      className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-semibold shrink-0 ${getAvatarTone(
                         emp.id
                       )}`}
                     >
                       {getInitials(emp.name)}
                     </div>
                     <div className="min-w-0">
-                      <div className="font-semibold text-[#18181B] truncate max-w-[165px]">
+                      <div className="text-[12px] font-medium text-[#141413] truncate max-w-[160px] leading-tight">
                         {emp.name}
                       </div>
                       <div
-                        className="text-[10px] text-[#9A968C] truncate max-w-[165px]"
+                        className="text-[10px] text-[#848078] truncate max-w-[160px] leading-tight"
                         title={brandLabels}
                       >
-                        {emp.role === 'Pod Lead' ? 'Pod Lead • Float' : brandLabels || 'Float Capacity'}
+                        {emp.role === 'Pod Lead' ? 'Pod Lead · Float' : brandLabels || 'Float Capacity'}
                       </div>
                     </div>
                   </div>
@@ -217,24 +233,29 @@ export default function RosterGrid({ yearMonth, state, roster, onPatchCell }) {
                   const hasHard = hardConflictByDateEmp.has(`${emp.id}::${d.dateISO}`);
                   const hol = holidayMap.get(d.dateISO);
                   const isSun = d.dow === 0;
+                  const isToday = d.dateISO === todayISO;
                   return (
                     <td
                       key={d.dateISO}
-                      className={`p-1 text-center border-r border-[#F0EDE5] ${
-                        hol ? 'bg-[#EDF4FA]/40' : isSun ? 'bg-[#F4F2EC]/65' : ''
-                      }`}
+                      onMouseEnter={() => {
+                        setHoveredCol(d.dateISO);
+                        setHoveredRow(emp.id);
+                      }}
+                      className={`relative w-[34px] h-[38px] p-0 border-r border-b border-[#ECEAE3] ${
+                        isToday ? 'border-l-2 border-l-[#C84B31]/60' : ''
+                      } ${hol ? 'bg-[#EAF2FA]/35' : isSun ? 'sunday-hatch' : ''}`}
                     >
                       <button
                         onClick={() => openEdit(emp, d.dateISO)}
-                        title={`${emp.name} • ${d.dateISO}: ${meta.label}${
+                        title={`${emp.name} · ${d.dateISO}: ${meta.label}${
                           cell?.note ? ` (${cell.note})` : ''
                         }`}
-                        className={`relative w-full py-1 rounded-md font-mono-num text-[11px] font-medium transition-all duration-150 hover:scale-105 hover:shadow-sm ${
-                          meta.cls
-                        } ${hasHard ? 'ring-2 ring-[#DC2626] ring-offset-1' : ''}`}
+                        className={`absolute inset-[3px] rounded-[5px] flex items-center justify-center font-mono-num text-[11px] transition-transform duration-150 hover:scale-[1.06] ${
+                          hasHard ? 'bg-[#FEF2F2] text-[#B42318] ring-1 ring-inset ring-[#E11D48]' : meta.cls
+                        }`}
                       >
                         {hasHard && (
-                          <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-[#DC2626]" />
+                          <span className="absolute top-[3px] right-[3px] w-[5px] h-[5px] rounded-full bg-[#E11D48]" />
                         )}
                         {meta.short}
                       </button>
@@ -258,65 +279,17 @@ export default function RosterGrid({ yearMonth, state, roster, onPatchCell }) {
     });
   }, [state.employees, search]);
 
-  const views = [
-    { id: 'company', label: 'Company-wide', icon: Building2 },
-    { id: 'pod', label: 'Pod-wise', icon: Layers },
-    { id: 'brand', label: 'Brand-wise', icon: Briefcase },
-    { id: 'process', label: 'Process-wise', icon: Cpu },
-    { id: 'employee', label: 'Employee-wise', icon: User },
-  ];
+  const filteredBrands = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return state.brands;
+    return state.brands.filter((b) => b.name.toLowerCase().includes(q));
+  }, [state.brands, search]);
 
   return (
-    <div className="space-y-4">
-      {/* View Switcher Bar & Minimalist Legend */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E6E2D8] pb-2">
-        <div className="flex flex-wrap gap-1">
-          {views.map((v) => {
-            const Icon = v.icon;
-            const active = viewMode === v.id;
-            return (
-              <button
-                key={v.id}
-                onClick={() => setViewMode(v.id)}
-                className={`relative flex items-center gap-1.5 px-3 py-2 text-xs font-semibold transition-colors ${
-                  active ? 'text-[#18181B]' : 'text-[#6B6860] hover:text-[#18181B]'
-                }`}
-              >
-                <Icon className={`w-3.5 h-3.5 ${active ? 'text-[#C84B31]' : ''}`} />
-                {v.label}
-                {active && (
-                  <span className="absolute bottom-[-9px] left-2 right-2 h-[2px] rounded-full bg-[#18181B]" />
-                )}
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
-          {Object.entries(STATUS_META).map(([k, v]) => (
-            <span key={k} className={`px-2 py-0.5 rounded-md font-mono-num font-medium ${v.cls}`}>
-              {v.short} · {v.label}
-            </span>
-          ))}
-        </div>
-      </div>
-
-      {/* 1. COMPANY-WIDE VIEW */}
+    <div>
+      {/* 1. COMPANY ROSTER */}
       {viewMode === 'company' && (
-        <div className="space-y-5">
-          <div className="flex items-center justify-between gap-3">
-            <div className="relative w-full max-w-xs">
-              <Search className="w-3.5 h-3.5 text-[#9A968C] absolute left-3 top-2.5" />
-              <input
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search associate or role..."
-                className="w-full pl-8 pr-3 py-1.5 text-xs border border-[#E6E2D8] rounded-lg bg-white text-[#18181B] placeholder:text-[#9A968C] focus:outline-none focus:border-[#18181B]"
-              />
-            </div>
-            <span className="text-[11px] text-[#9A968C]">Click any cell to edit status or assign backup</span>
-          </div>
-
+        <div className="space-y-4">
           {state.pods.map((pod) => {
             const podEmps = filteredEmployees.filter((e) => e.podId === pod.id);
             if (podEmps.length === 0) return null;
@@ -324,48 +297,51 @@ export default function RosterGrid({ yearMonth, state, roster, onPatchCell }) {
             const podHard = (roster?.conflicts || []).filter(
               (c) => c.podId === pod.id && c.severity === 'HARD'
             ).length;
+            const isCollapsed = Boolean(collapsedPods[pod.id]);
             return (
               <div
                 key={pod.id}
-                className="bg-white rounded-2xl border border-[#E6E2D8] shadow-[0_1px_2px_rgba(24,24,27,0.04)] overflow-hidden"
+                className="bg-white rounded-xl border border-[#E6E3DA] overflow-hidden"
               >
-                <div className="px-4 py-3 bg-[#FAF9F6] border-b border-[#E6E2D8] flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2.5">
-                    <h3 className="text-sm font-bold text-[#18181B]">{pod.name}</h3>
-                    <span className="px-2 py-0.5 rounded-full bg-[#EFECE6] text-[#6B6860] text-[11px] font-medium">
-                      Lead: <strong className="text-[#18181B]">{lead?.name || 'Unassigned'}</strong>
+                <button
+                  onClick={() => togglePodCollapse(pod.id)}
+                  className="w-full px-4 py-2.5 bg-[#FAF9F6] border-b border-[#E6E3DA] flex items-center justify-between text-left hover:bg-[#F4F2EC] transition-colors"
+                >
+                  <div className="flex items-center gap-2 text-[13px]">
+                    {isCollapsed ? (
+                      <ChevronRight className="w-3.5 h-3.5 text-[#848078]" />
+                    ) : (
+                      <ChevronDown className="w-3.5 h-3.5 text-[#848078]" />
+                    )}
+                    <span className="font-semibold text-[#141413]">{pod.name}</span>
+                    <span className="text-[#848078]">· Lead: {lead?.name || 'Unassigned'}</span>
+                  </div>
+                  <div className="flex items-center gap-3 text-[12px] font-mono-num">
+                    <span className="text-[#848078]">{podEmps.length} staff</span>
+                    <span className={podHard > 0 ? 'text-[#B42318] font-medium' : 'text-[#2D6A4F]'}>
+                      {podHard > 0 ? `${podHard} gaps` : '0 gaps'}
                     </span>
                   </div>
-                  <div className="flex items-center gap-2 text-[11px] font-mono-num">
-                    <span className="text-[#6B6860]">{podEmps.length} staff</span>
-                    <span
-                      className={`px-2 py-0.5 rounded-full font-semibold ${
-                        podHard > 0 ? 'bg-[#FDECEC] text-[#B42318]' : 'bg-[#F1F6F3] text-[#2D6A4F]'
-                      }`}
-                    >
-                      {podHard > 0 ? `${podHard} gaps` : 'Healthy'}
-                    </span>
-                  </div>
-                </div>
-                {renderEmployeeTable(podEmps)}
+                </button>
+                {!isCollapsed && renderTimelineTable(podEmps)}
               </div>
             );
           })}
         </div>
       )}
 
-      {/* 2. POD-WISE VIEW */}
+      {/* 2. BY POD */}
       {viewMode === 'pod' && (
         <div className="space-y-4">
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
             {state.pods.map((p) => (
               <button
                 key={p.id}
-                onClick={() => setSelectedPodId(p.id)}
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold border transition-all ${
+                onClick={() => onSelectPod(p.id)}
+                className={`px-3 py-1.5 rounded-lg text-[13px] font-medium transition-colors ${
                   selectedPodId === p.id
-                    ? 'bg-[#18181B] border-[#18181B] text-white'
-                    : 'bg-white border-[#E6E2D8] text-[#6B6860] hover:text-[#18181B]'
+                    ? 'bg-[#161615] text-white'
+                    : 'bg-white border border-[#E6E3DA] text-[#6B6860] hover:text-[#141413]'
                 }`}
               >
                 {p.name}
@@ -375,45 +351,36 @@ export default function RosterGrid({ yearMonth, state, roster, onPatchCell }) {
           {(() => {
             const pod = podMap.get(selectedPodId);
             const podEmps = state.employees.filter((e) => e.podId === selectedPodId && e.isActive !== false);
-            const podConflicts = (roster?.conflicts || []).filter((c) => c.podId === selectedPodId);
-            const hardCount = podConflicts.filter((c) => c.severity === 'HARD').length;
+            const hardCount = (roster?.conflicts || []).filter(
+              (c) => c.podId === selectedPodId && c.severity === 'HARD'
+            ).length;
             const lead = empMap.get(pod?.podLeadId);
             return (
-              <div className="space-y-3">
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div className="bg-white p-3.5 rounded-2xl border border-[#E6E2D8]">
-                    <div className="text-[11px] uppercase tracking-wider text-[#6B6860] font-semibold">Pod Lead</div>
-                    <div className="text-sm font-bold text-[#18181B] mt-1">{lead?.name || 'None'}</div>
+              <div className="bg-white rounded-xl border border-[#E6E3DA] overflow-hidden">
+                <div className="px-4 py-2.5 bg-[#FAF9F6] border-b border-[#E6E3DA] flex flex-wrap items-center justify-between gap-2 text-[13px]">
+                  <div>
+                    <span className="font-semibold text-[#141413]">{pod?.name}</span>
+                    <span className="text-[#848078] ml-2">· Lead: {lead?.name || 'None'}</span>
                   </div>
-                  <div className="bg-white p-3.5 rounded-2xl border border-[#E6E2D8]">
-                    <div className="text-[11px] uppercase tracking-wider text-[#6B6860] font-semibold">Active Pod Staff</div>
-                    <div className="text-sm font-bold font-mono-num text-[#18181B] mt-1">{podEmps.length} Associates</div>
-                  </div>
-                  <div className="bg-white p-3.5 rounded-2xl border border-[#E6E2D8]">
-                    <div className="text-[11px] uppercase tracking-wider text-[#6B6860] font-semibold">Pod Hard Conflicts</div>
-                    <div
-                      className={`text-sm font-bold font-mono-num mt-1 ${
-                        hardCount > 0 ? 'text-[#B42318]' : 'text-[#2D6A4F]'
-                      }`}
-                    >
+                  <div className="font-mono-num text-[12px] flex items-center gap-3">
+                    <span className="text-[#848078]">{podEmps.length} Associates</span>
+                    <span className={hardCount > 0 ? 'text-[#B42318] font-medium' : 'text-[#2D6A4F]'}>
                       {hardCount} Critical Gaps
-                    </div>
+                    </span>
                   </div>
                 </div>
-                <div className="bg-white rounded-2xl border border-[#E6E2D8] overflow-hidden">
-                  {renderEmployeeTable(podEmps)}
-                </div>
+                {renderTimelineTable(podEmps)}
               </div>
             );
           })()}
         </div>
       )}
 
-      {/* 3. BRAND-WISE VIEW (Brand Operations Cards) */}
+      {/* 3. BY BRAND */}
       {viewMode === 'brand' && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {state.brands.map((brand) => {
-            const rule = RULE_BADGE[brand.defaultOperatingRule] || RULE_BADGE.NO_SUNDAYS_AND_HOLIDAYS;
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          {filteredBrands.map((brand) => {
+            const rule = RULE_LABEL[brand.defaultOperatingRule] || RULE_LABEL.NO_SUNDAYS_AND_HOLIDAYS;
             const pod = podMap.get(brand.podId);
             const assignedIds = [
               ...new Set(state.assignments.filter((a) => a.brandId === brand.id).map((a) => a.employeeId)),
@@ -422,23 +389,25 @@ export default function RosterGrid({ yearMonth, state, roster, onPatchCell }) {
             return (
               <div
                 key={brand.id}
-                className="bg-white rounded-2xl border border-[#E6E2D8] p-4 shadow-[0_1px_2px_rgba(24,24,27,0.04)] flex flex-col justify-between gap-3"
+                className="bg-white rounded-xl border border-[#E6E3DA] p-4 flex flex-col justify-between gap-3"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <div className="flex items-center gap-2">
-                      <h3 className="text-sm font-bold text-[#18181B]">{brand.name}</h3>
-                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${rule.cls}`}>
+                      <h3 className="text-[14px] font-semibold tracking-[-0.01em] text-[#141413]">
+                        {brand.name}
+                      </h3>
+                      <span className={`px-2 py-0.5 rounded text-[11px] font-medium ${rule.cls}`}>
                         {rule.label}
                       </span>
                     </div>
-                    <p className="text-[11px] text-[#9A968C] mt-0.5">{pod?.name}</p>
+                    <p className="text-[12px] text-[#848078] mt-0.5">{pod?.name}</p>
                   </div>
                   <div className="flex flex-wrap gap-1 justify-end">
                     {brand.processes.map((p) => (
                       <span
                         key={p.processCode}
-                        className="px-1.5 py-0.5 rounded bg-[#FAF9F6] border border-[#E6E2D8] font-mono-num text-[10px] font-medium text-[#6B6860]"
+                        className="px-1.5 py-0.5 rounded bg-[#FAF9F6] border border-[#E6E3DA] font-mono-num text-[11px] text-[#6B6860]"
                       >
                         {p.processCode}
                       </span>
@@ -446,62 +415,66 @@ export default function RosterGrid({ yearMonth, state, roster, onPatchCell }) {
                   </div>
                 </div>
 
-                {/* Assigned Team Chips */}
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {assignedIds.map((eid) => {
-                    const emp = empMap.get(eid);
-                    if (!emp) return null;
-                    return (
-                      <span
-                        key={eid}
-                        className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[#FAF9F6] border border-[#E6E2D8] text-[11px] text-[#18181B]"
-                      >
+                {/* Avatar Stack & Names */}
+                <div className="flex items-center gap-2 flex-wrap">
+                  <div className="flex -space-x-1.5">
+                    {assignedIds.map((eid) => {
+                      const emp = empMap.get(eid);
+                      if (!emp) return null;
+                      return (
                         <span
-                          className={`w-4 h-4 rounded-full flex items-center justify-center text-[8px] font-bold ${getAvatarTone(
+                          key={eid}
+                          title={emp.name}
+                          className={`w-6 h-6 rounded-full ring-2 ring-white flex items-center justify-center text-[9px] font-semibold ${getAvatarTone(
                             eid
                           )}`}
                         >
                           {getInitials(emp.name)}
                         </span>
-                        {emp.name}
-                      </span>
-                    );
-                  })}
+                      );
+                    })}
+                  </div>
+                  <span className="text-[12px] text-[#6B6860] truncate">
+                    {assignedIds.map((eid) => empMap.get(eid)?.name).filter(Boolean).join(', ')}
+                  </span>
                 </div>
 
-                {/* 31-day Coverage Strip */}
+                {/* Continuous 31-segment daily coverage bar */}
                 <div>
-                  <div className="flex items-center gap-[3px]">
+                  <div className="flex items-center gap-[2px]">
                     {days.map((d) => {
                       const dayCov = roster?.coverageSummary?.[d.dateISO]?.[brand.id] || {};
-                      const procs = Object.values(dayCov);
-                      const anyNoCov = procs.some((p) => p.status === 'NO_COVERAGE');
-                      const anyUnder = procs.some((p) => p.status === 'UNDERSTAFFED');
-                      const anyCov = procs.some((p) => p.status === 'COVERED');
+                      const procs = Object.entries(dayCov);
+                      const anyNoCov = procs.some(([, p]) => p.status === 'NO_COVERAGE');
+                      const anyUnder = procs.some(([, p]) => p.status === 'UNDERSTAFFED');
+                      const anyCov = procs.some(([, p]) => p.status === 'COVERED');
                       if (anyNoCov || anyUnder) gapDays++;
+                      const totalAct = procs.reduce((s, [, p]) => s + p.actual, 0);
+                      const totalReq = procs.reduce((s, [, p]) => s + p.required, 0);
                       const barCls = anyNoCov
-                        ? 'bg-[#DC2626]'
+                        ? 'bg-[#E11D48]'
                         : anyUnder
                         ? 'bg-[#D97706]'
                         : anyCov
                         ? 'bg-[#2D6A4F]/75'
-                        : 'bg-[#E6E2D8]';
-                      const statusText = anyNoCov ? 'NO COVERAGE' : anyUnder ? 'UNDERSTAFFED' : anyCov ? 'COVERED' : 'CLOSED';
+                        : 'bg-[#E6E3DA]';
                       return (
                         <div
                           key={d.dateISO}
-                          title={`${brand.name} • ${d.dateISO} (${d.dayName}): ${statusText}`}
-                          className={`flex-1 h-5 rounded-[3px] transition-transform hover:scale-y-125 ${barCls}`}
+                          title={`${d.dateISO} (${d.dayName}): ${
+                            totalReq === 0 ? 'Closed' : `${totalAct}/${totalReq} staff`
+                          }`}
+                          className={`flex-1 h-5 rounded-[2px] transition-transform duration-150 hover:scale-y-125 ${barCls}`}
                         />
                       );
                     })}
                   </div>
-                  <div className="flex items-center justify-between text-[10px] font-mono-num text-[#9A968C] mt-1.5">
-                    <span>Day 1</span>
-                    <span className={gapDays > 0 ? 'text-[#B42318] font-semibold' : 'text-[#2D6A4F] font-semibold'}>
+                  <div className="flex items-center justify-between text-[11px] font-mono-num text-[#848078] mt-1.5">
+                    <span>1</span>
+                    <span className={gapDays > 0 ? 'text-[#B42318] font-medium' : 'text-[#2D6A4F]'}>
                       {gapDays > 0 ? `${gapDays} gap days` : '100% covered'}
                     </span>
-                    <span>Day {days.length}</span>
+                    <span>{days.length}</span>
                   </div>
                 </div>
               </div>
@@ -510,27 +483,28 @@ export default function RosterGrid({ yearMonth, state, roster, onPatchCell }) {
         </div>
       )}
 
-      {/* 4. PROCESS-WISE VIEW */}
+      {/* 4. BY PROCESS */}
       {viewMode === 'process' && (
-        <div className="bg-white rounded-2xl border border-[#E6E2D8] shadow-[0_1px_2px_rgba(24,24,27,0.04)] overflow-hidden">
+        <div className="bg-white rounded-xl border border-[#E6E3DA] overflow-hidden">
           <div className="overflow-x-auto scrollbar-thin">
-            <table className="min-w-full text-xs border-collapse">
+            <table className="min-w-full border-collapse">
               <thead>
-                <tr className="bg-[#FAF9F6] border-b border-[#E6E2D8]">
-                  <th className="sticky left-0 z-20 bg-[#FAF9F6] text-left px-4 py-2.5 font-semibold text-[#6B6860] min-w-[210px] border-r border-[#E6E2D8]">
-                    Process (Actual / Required)
+                <tr className="bg-[#FAF9F6] border-b border-[#E6E3DA]">
+                  <th className="sticky left-0 z-20 bg-[#FAF9F6] text-left px-4 py-2.5 text-[11px] font-semibold uppercase tracking-[0.04em] text-[#848078] min-w-[200px] border-r border-[#E6E3DA]">
+                    Process (Actual / Req)
                   </th>
                   {days.map((d) => {
                     const hol = holidayMap.get(d.dateISO);
+                    const isSun = d.dow === 0;
                     return (
                       <th
                         key={d.dateISO}
-                        className={`px-1 py-2 text-center min-w-[42px] border-r border-[#F0EDE5] ${
-                          hol ? 'bg-[#EDF4FA]/80 text-[#2B5B84]' : d.dow === 0 ? 'bg-[#F4F2EC]/85 text-[#6B6860]' : 'text-[#6B6860]'
+                        className={`w-[40px] min-w-[40px] py-1.5 text-center border-r border-[#ECEAE3] ${
+                          hol ? 'bg-[#EAF2FA]/70' : isSun ? 'sunday-hatch' : ''
                         }`}
                       >
-                        <div className="font-mono-num text-[11px] font-semibold">{d.day}</div>
-                        <div className="text-[10px] font-normal text-[#9A968C]">{d.dayName}</div>
+                        <div className="font-mono-num text-[11px] font-medium text-[#141413]">{d.day}</div>
+                        <div className="text-[10px] text-[#9A968C]">{d.dayName[0]}</div>
                       </th>
                     );
                   })}
@@ -538,10 +512,10 @@ export default function RosterGrid({ yearMonth, state, roster, onPatchCell }) {
               </thead>
               <tbody>
                 {state.processes.map((proc) => (
-                  <tr key={proc.code} className="border-b border-[#F0EDE5]">
-                    <td className="sticky left-0 z-10 bg-white px-4 py-2.5 border-r border-[#E6E2D8]">
-                      <div className="font-bold font-mono-num text-[#18181B]">{proc.code}</div>
-                      <div className="text-[11px] text-[#9A968C]">{proc.name}</div>
+                  <tr key={proc.code} className="border-b border-[#ECEAE3]">
+                    <td className="sticky left-0 z-10 bg-white px-4 py-2.5 border-r border-[#E6E3DA]">
+                      <div className="font-mono-num text-[12px] font-semibold text-[#141413]">{proc.code}</div>
+                      <div className="text-[11px] text-[#848078]">{proc.name}</div>
                     </td>
                     {days.map((d) => {
                       let req = 0;
@@ -555,14 +529,19 @@ export default function RosterGrid({ yearMonth, state, roster, onPatchCell }) {
                       }
                       const ok = act >= req;
                       return (
-                        <td key={d.dateISO} className="p-1 text-center border-r border-[#F0EDE5]">
+                        <td
+                          key={d.dateISO}
+                          className={`relative h-[44px] border-r border-[#ECEAE3] ${
+                            d.dow === 0 ? 'sunday-hatch' : ''
+                          }`}
+                        >
                           <div
-                            className={`py-1 rounded-md font-mono-num text-[10px] font-semibold ${
+                            className={`absolute inset-[3px] rounded-[5px] flex items-center justify-center font-mono-num text-[11px] ${
                               req === 0
-                                ? 'bg-[#EFECE6]/60 text-[#9A968C]'
+                                ? 'bg-[#F1EFEA]/70 text-[#9A968C]'
                                 : ok
-                                ? 'bg-[#F1F6F3] text-[#2D6A4F]'
-                                : 'bg-[#FDECEC] text-[#B42318]'
+                                ? 'bg-[#EFF6F1] text-[#3A6B52]'
+                                : 'bg-[#FCEAEA] text-[#B42318] font-semibold'
                             }`}
                           >
                             {req === 0 ? '—' : `${act}/${req}`}
@@ -578,23 +557,53 @@ export default function RosterGrid({ yearMonth, state, roster, onPatchCell }) {
         </div>
       )}
 
-      {/* 5. EMPLOYEE-WISE VIEW (Personal Schedule Card) */}
+      {/* 5. BY ASSOCIATE (Clean Split Layout) */}
       {viewMode === 'employee' && (
-        <div className="space-y-4">
-          <div className="flex flex-wrap items-center gap-3 bg-white p-3.5 rounded-2xl border border-[#E6E2D8]">
-            <span className="text-[11px] font-semibold text-[#6B6860] uppercase tracking-wider">Associate:</span>
-            <select
-              value={selectedEmpId}
-              onChange={(e) => setSelectedEmpId(e.target.value)}
-              className="px-3 py-1.5 text-xs font-medium border border-[#E6E2D8] rounded-lg bg-[#FAF9F6] text-[#18181B]"
-            >
-              {state.employees.map((e) => (
-                <option key={e.id} value={e.id}>
-                  {e.name} ({e.role})
-                </option>
-              ))}
-            </select>
+        <div className="flex flex-col md:flex-row gap-4 items-start">
+          {/* Left Compact Searchable Associate List */}
+          <div className="w-full md:w-64 shrink-0 bg-white rounded-xl border border-[#E6E3DA] overflow-hidden">
+            <div className="p-2.5 border-b border-[#E6E3DA] bg-[#FAF9F6]">
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-[#9A968C] absolute left-2.5 top-2" />
+                <input
+                  value={empSearch}
+                  onChange={(e) => setEmpSearch(e.target.value)}
+                  placeholder="Find associate..."
+                  className="w-full pl-8 pr-2.5 py-1 text-[12px] border border-[#E6E3DA] rounded-md bg-white focus:outline-none focus:border-[#141413]"
+                />
+              </div>
+            </div>
+            <div className="max-h-[540px] overflow-y-auto scrollbar-thin divide-y divide-[#F0EDE5]">
+              {state.employees
+                .filter((e) => e.name.toLowerCase().includes(empSearch.trim().toLowerCase()))
+                .map((e) => {
+                  const active = e.id === selectedEmpId;
+                  return (
+                    <button
+                      key={e.id}
+                      onClick={() => setSelectedEmpId(e.id)}
+                      className={`w-full px-3 py-2 flex items-center gap-2.5 text-left transition-colors ${
+                        active ? 'bg-[#EFECE5]' : 'hover:bg-[#FAF9F6]'
+                      }`}
+                    >
+                      <span
+                        className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-semibold shrink-0 ${getAvatarTone(
+                          e.id
+                        )}`}
+                      >
+                        {getInitials(e.name)}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="text-[12px] font-medium text-[#141413] truncate">{e.name}</div>
+                        <div className="text-[10px] text-[#848078] truncate">{e.role}</div>
+                      </div>
+                    </button>
+                  );
+                })}
+            </div>
           </div>
+
+          {/* Right Spacious 7-column Calendar */}
           {(() => {
             const emp = empMap.get(selectedEmpId);
             if (!emp) return null;
@@ -604,69 +613,51 @@ export default function RosterGrid({ yearMonth, state, roster, onPatchCell }) {
               return acc;
             }, {});
             const asgs = empAssignmentsMap.get(emp.id) || [];
-            // Monday-start offset: Mon=0 .. Sun=6
             const firstDowMon = (days[0].dow + 6) % 7;
 
             return (
-              <div className="bg-white p-5 rounded-2xl border border-[#E6E2D8] shadow-[0_1px_2px_rgba(24,24,27,0.04)] space-y-5">
-                <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#E6E2D8] pb-4">
-                  <div className="flex items-center gap-3">
-                    <div
-                      className={`w-11 h-11 rounded-full flex items-center justify-center text-sm font-bold ${getAvatarTone(
-                        emp.id
-                      )}`}
-                    >
-                      {getInitials(emp.name)}
-                    </div>
-                    <div>
-                      <h3 className="text-base font-bold text-[#18181B]">{emp.name}</h3>
-                      <p className="text-xs text-[#6B6860]">
-                        {emp.role} • {podMap.get(emp.podId)?.name} • Preferred Off:{' '}
-                        <span className="font-semibold text-[#18181B]">{DAY_NAMES[emp.preferredOffDay]}</span>
-                      </p>
-                      <div className="flex flex-wrap gap-1.5 mt-1.5">
-                        {asgs.length ? (
-                          asgs.map((a) => (
-                            <span
-                              key={a.id}
-                              className="px-2 py-0.5 rounded-md bg-[#FAF9F6] border border-[#E6E2D8] text-[11px] font-medium text-[#18181B]"
-                            >
-                              {brandMap.get(a.brandId)?.name} ({a.processCodes.join('/')})
-                            </span>
-                          ))
-                        ) : (
-                          <span className="px-2 py-0.5 rounded-md bg-[#EFECE6] text-[11px] text-[#6B6860]">
-                            Float / Pod Lead Capacity
-                          </span>
-                        )}
-                      </div>
-                    </div>
+              <div className="flex-1 w-full bg-white p-5 rounded-xl border border-[#E6E3DA] space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#E6E3DA] pb-3.5">
+                  <div>
+                    <h3 className="text-[15px] font-semibold tracking-[-0.02em] text-[#141413]">
+                      {emp.name}
+                    </h3>
+                    <p className="text-[12px] text-[#6B6860] mt-0.5">
+                      {emp.role} · {podMap.get(emp.podId)?.name} · Preferred Off: {DAY_NAMES[emp.preferredOffDay]}
+                    </p>
+                    <p className="text-[12px] text-[#848078] mt-1">
+                      {asgs.length
+                        ? asgs.map((a) => `${brandMap.get(a.brandId)?.name} (${a.processCodes.join('/')})`).join(' · ')
+                        : 'Float / Pod Lead Capacity'}
+                    </p>
                   </div>
-                  <div className="flex flex-wrap gap-2 text-xs font-mono-num">
-                    <span className="px-2.5 py-1 rounded-lg bg-[#F1F6F3] text-[#2D6A4F] font-semibold">
-                      Working: {counts.WORKING || 0}
+                  <div className="flex items-center gap-4 text-[12px] font-mono-num text-[#6B6860]">
+                    <span>
+                      Working <strong className="text-[#141413]">{counts.WORKING || 0}</strong>
                     </span>
-                    <span className="px-2.5 py-1 rounded-lg bg-[#EFECE6] text-[#716D65] font-semibold">
-                      Off: {counts.WEEKLY_OFF || 0}
+                    <span>
+                      Off <strong className="text-[#141413]">{counts.WEEKLY_OFF || 0}</strong>
                     </span>
-                    <span className="px-2.5 py-1 rounded-lg bg-[#FDECEC] text-[#B42318] font-semibold">
-                      Leave/CO: {(counts.PLANNED_LEAVE || 0) + (counts.COMP_OFF || 0)}
+                    <span>
+                      Leave <strong className="text-[#B42318]">{(counts.PLANNED_LEAVE || 0) + (counts.COMP_OFF || 0)}</strong>
                     </span>
                   </div>
                 </div>
 
-                {/* Mon-Sun Calendar Grid */}
                 <div>
-                  <div className="grid grid-cols-7 gap-2 mb-2">
+                  <div className="grid grid-cols-7 gap-1.5 mb-1.5">
                     {MON_SUN_HEADERS.map((h) => (
-                      <div key={h} className="text-center text-[11px] font-semibold uppercase tracking-wider text-[#9A968C]">
+                      <div
+                        key={h}
+                        className="text-center text-[11px] font-medium uppercase tracking-[0.04em] text-[#9A968C]"
+                      >
                         {h}
                       </div>
                     ))}
                   </div>
-                  <div className="grid grid-cols-7 gap-2">
+                  <div className="grid grid-cols-7 gap-1.5">
                     {Array.from({ length: firstDowMon }).map((_, idx) => (
-                      <div key={`empty-${idx}`} className="p-2 rounded-xl bg-[#FAF9F6]/50" />
+                      <div key={`empty-${idx}`} className="h-16 rounded-lg bg-[#FAF9F6]" />
                     ))}
                     {days.map((d) => {
                       const cell = entries[d.dateISO];
@@ -676,15 +667,15 @@ export default function RosterGrid({ yearMonth, state, roster, onPatchCell }) {
                         <button
                           key={d.dateISO}
                           onClick={() => openEdit(emp, d.dateISO)}
-                          className={`p-2.5 rounded-xl text-left transition-all hover:scale-[1.02] hover:shadow-sm ${
-                            meta.cls
-                          } ${hasHard ? 'ring-2 ring-[#DC2626]' : ''}`}
+                          className={`h-16 p-2 rounded-lg text-left flex flex-col justify-between transition-transform duration-150 hover:scale-[1.02] ${
+                            hasHard ? 'bg-[#FEF2F2] text-[#B42318] ring-1 ring-inset ring-[#E11D48]' : meta.cls
+                          }`}
                         >
-                          <div className="flex items-center justify-between font-mono-num text-[11px] font-semibold">
+                          <div className="flex items-center justify-between font-mono-num text-[11px]">
                             <span>{d.day}</span>
-                            <span>{meta.short}</span>
+                            <span className="font-semibold">{meta.short}</span>
                           </div>
-                          <div className="text-[10px] truncate mt-1.5 opacity-80">{cell?.note || meta.label}</div>
+                          <div className="text-[10px] truncate opacity-80">{cell?.note || meta.label}</div>
                         </button>
                       );
                     })}
@@ -699,24 +690,24 @@ export default function RosterGrid({ yearMonth, state, roster, onPatchCell }) {
       {/* Cell Edit Modal */}
       {editModal && (
         <div className="fixed inset-0 z-50 bg-black/20 backdrop-blur-[2px] flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border border-[#E6E2D8] shadow-xl max-w-md w-full p-5 space-y-4 animate-fade-slide">
-            <div className="flex items-center justify-between border-b border-[#E6E2D8] pb-3">
+          <div className="bg-white rounded-xl border border-[#E6E3DA] shadow-xl max-w-md w-full p-5 space-y-4 animate-fade-slide">
+            <div className="flex items-center justify-between border-b border-[#E6E3DA] pb-3">
               <div>
-                <h3 className="text-sm font-bold text-[#18181B]">{editModal.employee.name}</h3>
-                <p className="text-xs font-mono-num text-[#6B6860] mt-0.5">{editModal.date}</p>
+                <h3 className="text-[14px] font-semibold text-[#141413]">{editModal.employee.name}</h3>
+                <p className="text-[12px] font-mono-num text-[#6B6860] mt-0.5">{editModal.date}</p>
               </div>
-              <button onClick={() => setEditModal(null)} className="text-[#9A968C] hover:text-[#18181B]">
-                <X className="w-5 h-5" />
+              <button onClick={() => setEditModal(null)} className="text-[#9A968C] hover:text-[#141413]">
+                <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="space-y-3 text-xs">
+            <div className="space-y-3 text-[12px]">
               <div>
-                <label className="block font-semibold text-[#6B6860] mb-1">Schedule Status</label>
+                <label className="block font-medium text-[#6B6860] mb-1">Schedule Status</label>
                 <select
                   value={editModal.status}
                   onChange={(e) => setEditModal({ ...editModal, status: e.target.value })}
-                  className="w-full border border-[#E6E2D8] rounded-lg px-3 py-2 bg-[#FAF9F6] font-mono-num text-[#18181B]"
+                  className="w-full border border-[#E6E3DA] rounded-lg px-3 py-2 bg-[#FAF9F6] font-mono-num text-[#141413]"
                 >
                   <option value="WORKING">WORKING</option>
                   <option value="WEEKLY_OFF">WEEKLY_OFF</option>
@@ -730,11 +721,11 @@ export default function RosterGrid({ yearMonth, state, roster, onPatchCell }) {
               {editModal.status === 'BACKUP_COVER' && (
                 <>
                   <div>
-                    <label className="block font-semibold text-[#6B6860] mb-1">Backup For Brand</label>
+                    <label className="block font-medium text-[#6B6860] mb-1">Backup For Brand</label>
                     <select
                       value={editModal.backupForBrandId}
                       onChange={(e) => setEditModal({ ...editModal, backupForBrandId: e.target.value })}
-                      className="w-full border border-[#E6E2D8] rounded-lg px-3 py-2 bg-[#FAF9F6]"
+                      className="w-full border border-[#E6E3DA] rounded-lg px-3 py-2 bg-[#FAF9F6]"
                     >
                       {state.brands.map((b) => (
                         <option key={b.id} value={b.id}>
@@ -744,14 +735,14 @@ export default function RosterGrid({ yearMonth, state, roster, onPatchCell }) {
                     </select>
                   </div>
                   <div>
-                    <label className="block font-semibold text-[#6B6860] mb-1">Backup Processes</label>
+                    <label className="block font-medium text-[#6B6860] mb-1">Backup Processes</label>
                     <div className="flex gap-2 flex-wrap">
                       {state.processes.map((p) => {
                         const checked = editModal.backupProcessCodes.includes(p.code);
                         return (
                           <label
                             key={p.code}
-                            className="flex items-center gap-1.5 font-mono-num bg-[#FAF9F6] border border-[#E6E2D8] px-2.5 py-1 rounded-lg cursor-pointer"
+                            className="flex items-center gap-1.5 font-mono-num bg-[#FAF9F6] border border-[#E6E3DA] px-2.5 py-1 rounded-md cursor-pointer"
                           >
                             <input
                               type="checkbox"
@@ -773,12 +764,12 @@ export default function RosterGrid({ yearMonth, state, roster, onPatchCell }) {
               )}
 
               <div>
-                <label className="block font-semibold text-[#6B6860] mb-1">Note</label>
+                <label className="block font-medium text-[#6B6860] mb-1">Note</label>
                 <input
                   value={editModal.note}
                   onChange={(e) => setEditModal({ ...editModal, note: e.target.value })}
                   placeholder="Optional reason or shift note"
-                  className="w-full border border-[#E6E2D8] rounded-lg px-3 py-2 bg-[#FAF9F6]"
+                  className="w-full border border-[#E6E3DA] rounded-lg px-3 py-2 bg-[#FAF9F6]"
                 />
               </div>
             </div>
@@ -786,13 +777,13 @@ export default function RosterGrid({ yearMonth, state, roster, onPatchCell }) {
             <div className="flex justify-end gap-2 pt-2">
               <button
                 onClick={() => setEditModal(null)}
-                className="px-3.5 py-1.5 text-xs font-medium rounded-lg border border-[#E6E2D8] text-[#6B6860] hover:text-[#18181B]"
+                className="px-3.5 py-1.5 text-[12px] font-medium rounded-lg border border-[#E6E3DA] text-[#6B6860] hover:text-[#141413]"
               >
                 Cancel
               </button>
               <button
                 onClick={handleSaveModal}
-                className="px-4 py-1.5 text-xs font-semibold rounded-lg bg-[#18181B] text-white hover:bg-[#27272A] active:scale-[0.98] transition-all"
+                className="px-4 py-1.5 text-[12px] font-medium rounded-lg bg-[#161615] text-white hover:bg-[#27272A]"
               >
                 Save & Re-validate
               </button>
